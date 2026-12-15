@@ -81,24 +81,24 @@ export function Chat() {
         <MessageScroller className="flex-1">
           <MessageScrollerViewport>
             <MessageScrollerContent className="py-2">
-              {messages.map((message) => (
-                <MessageScrollerItem
-                  key={message.id}
-                  messageId={message.id}
-                  scrollAnchor={message.role === "user"}
-                >
-                  <Message align={message.role === "user" ? "end" : "start"}>
-                    <MessageContent>
-                      <Bubble
-                        variant={bubbleVariant[message.role]}
-                        align={message.role === "user" ? "end" : "start"}
-                      >
-                        <BubbleContent>{message.text}</BubbleContent>
-                      </Bubble>
-                    </MessageContent>
-                  </Message>
-                </MessageScrollerItem>
-              ))}
+              {messages.map((message) => {
+                const align = message.role === "user" ? "end" : "start"
+                return (
+                  <MessageScrollerItem
+                    key={message.id}
+                    messageId={message.id}
+                    scrollAnchor={message.role === "user"}
+                  >
+                    <Message align={align}>
+                      <MessageContent>
+                        <Bubble variant={bubbleVariant[message.role]} align={align}>
+                          <BubbleContent>{message.text}</BubbleContent>
+                        </Bubble>
+                      </MessageContent>
+                    </Message>
+                  </MessageScrollerItem>
+                )
+              })}
               {pending && (
                 <MessageScrollerItem messageId="pending">
                   <Message>
