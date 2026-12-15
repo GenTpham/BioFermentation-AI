@@ -19,16 +19,22 @@ export function pickScenario(text: string): Scenario {
 }
 
 type Writer = UIMessageStreamWriter<ChatUIMessage>
-type Options = { model?: string; delayMs?: number }
+// Demo pacing, slow enough to watch the spinner and streaming. Tests pass NO_DELAYS.
+export const DELAYS = { thinkMs: 2500, tokenMs: 24 }
+export const NO_DELAYS = { thinkMs: 0, tokenMs: 0 }
+type Options = { model?: string; delays?: typeof DELAYS }
 
-export function mockAgentStream(messages: ChatUIMessage[], { model = DEFAULT_MODEL, delayMs = 12 }: Options = {}) {
+const wait = (ms: number) => (ms ? new Promise((r) => setTimeout(r, ms)) : undefined)
+
+export function mockAgentStream(messages: ChatUIMessage[], { model = DEFAULT_MODEL, delays = DELAYS }: Options = {}) {
   return createUIMessageStream<ChatUIMessage>({
     // Lets a reply after a tool approval continue the same assistant message instead of starting a copy.
     originalMessages: messages,
     execute: async ({ writer }) => {
-      const sleep = () => (delayMs ? new Promise((r) => setTimeout(r, delayMs)) : undefined)
-      const ctx = { writer, sleep, ids: 0 }
+      const ctx = { writer, sleep: () => wait(delays.tokenMs), ids: 0 }
 
+      // "Thinking" before the first chunk keeps the chat in its submitted state.
+      await wait(delays.thinkMs)
       writer.write({ type: "start", messageMetadata: { model } })
       const last = messages.at(-1)
       if (last?.role === "assistant") {

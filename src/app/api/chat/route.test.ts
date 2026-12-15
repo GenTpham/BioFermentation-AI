@@ -1,7 +1,17 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import type { ChatUIMessage } from "@/lib/chat-types"
-import { mockAgentStream, pickScenario } from "@/lib/mock-agent"
+import { mockAgentStream, NO_DELAYS, pickScenario } from "@/lib/mock-agent"
+
+// The route uses the demo pacing; run it without delays here.
+vi.mock("@/lib/mock-agent", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("@/lib/mock-agent")>()
+  return {
+    ...mod,
+    mockAgentStream: (m: ChatUIMessage[], o: Parameters<typeof mod.mockAgentStream>[1] = {}) =>
+      mod.mockAgentStream(m, { ...o, delays: mod.NO_DELAYS }),
+  }
+})
 
 import { POST } from "./route"
 
@@ -18,7 +28,7 @@ const user = (text: string): ChatUIMessage => ({ id: "u1", role: "user", parts: 
 
 async function chunks(messages: ChatUIMessage[]) {
   const out: { type: string; [key: string]: unknown }[] = []
-  const reader = mockAgentStream(messages, { delayMs: 0 }).getReader()
+  const reader = mockAgentStream(messages, { delays: NO_DELAYS }).getReader()
   for (let r = await reader.read(); !r.done; r = await reader.read()) out.push(r.value)
   return out
 }

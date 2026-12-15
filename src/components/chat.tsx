@@ -54,7 +54,7 @@ import {
 import { OpenIn, OpenInChatGPT, OpenInClaude, OpenInContent, OpenInCursor, OpenInScira, OpenInT3, OpenInTrigger, OpenInv0 } from "@/components/ai-elements/open-in-chat"
 import { Persona } from "@/components/ai-elements/persona"
 import { Shimmer } from "@/components/ai-elements/shimmer"
-import { StarSpinner } from "@/components/star-spinner"
+import { ThinkingSpinner } from "@/components/thinking-spinner"
 import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion"
 import { MessagePart, MessageSources, type PartActions } from "@/components/chat-parts"
 import { Composer, MODELS } from "@/components/chat-composer"
@@ -282,7 +282,7 @@ function ChatPanel({
             <Row role="assistant">
               <Message from="assistant">
                 <MessageContent className="flex-row items-center gap-2">
-                  <StarSpinner />
+                  <ThinkingSpinner />
                   <Shimmer>Thinking…</Shimmer>
                 </MessageContent>
               </Message>
