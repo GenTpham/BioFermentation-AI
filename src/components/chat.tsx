@@ -1,46 +1,65 @@
 "use client"
 
-import { useState, type FormEvent, type KeyboardEvent } from "react"
+import { Fragment, useState } from "react"
+import { useChat } from "@ai-sdk/react"
+import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai"
 import {
-  ArrowUpIcon,
   BotIcon,
   CodeIcon,
+  CopyIcon,
   LightbulbIcon,
+  ListChecksIcon,
   MessageSquareIcon,
-  PenLineIcon,
-  PlaneIcon,
+  MicIcon,
+  RefreshCwIcon,
   SquarePenIcon,
   Trash2Icon,
+  WorkflowIcon,
+  WrenchIcon,
 } from "lucide-react"
 
+import { Checkpoint, CheckpointIcon, CheckpointTrigger } from "@/components/ai-elements/checkpoint"
+import {
+  Context,
+  ContextCacheUsage,
+  ContextContent,
+  ContextContentBody,
+  ContextContentFooter,
+  ContextContentHeader,
+  ContextInputUsage,
+  ContextOutputUsage,
+  ContextReasoningUsage,
+  ContextTrigger,
+} from "@/components/ai-elements/context"
+import {
+  Conversation,
+  ConversationContent,
+  ConversationDownload,
+  ConversationEmptyState,
+  ConversationScrollButton,
+} from "@/components/ai-elements/conversation"
+import {
+  Message,
+  MessageAction,
+  MessageActions,
+  MessageBranch,
+  MessageBranchContent,
+  MessageBranchNext,
+  MessageBranchPage,
+  MessageBranchPrevious,
+  MessageBranchSelector,
+  MessageContent,
+  MessageToolbar,
+} from "@/components/ai-elements/message"
+import { OpenIn, OpenInChatGPT, OpenInClaude, OpenInContent, OpenInCursor, OpenInScira, OpenInT3, OpenInTrigger, OpenInv0 } from "@/components/ai-elements/open-in-chat"
+import { Persona } from "@/components/ai-elements/persona"
+import { Shimmer } from "@/components/ai-elements/shimmer"
+import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion"
+import { MessagePart, MessageSources, type PartActions } from "@/components/chat-parts"
+import { Composer, MODELS } from "@/components/chat-composer"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
-import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Button } from "@/components/ui/button"
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty"
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupText,
-  InputGroupTextarea,
-} from "@/components/ui/input-group"
-import { Message, MessageAvatar, MessageContent } from "@/components/ui/message"
-import {
-  MessageScroller,
-  MessageScrollerButton,
-  MessageScrollerContent,
-  MessageScrollerItem,
-  MessageScrollerProvider,
-  MessageScrollerViewport,
-} from "@/components/ui/message-scroller"
 import { Separator } from "@/components/ui/separator"
 import {
   Sidebar,
@@ -59,102 +78,38 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { Skeleton } from "@/components/ui/skeleton"
+import type { ChatUIMessage } from "@/lib/chat-types"
+import { cn } from "@/lib/utils"
 
-type ChatMessage = {
-  id: string
-  role: "user" | "assistant" | "error"
-  text: string
-}
+type Conversation = { id: string; title: string; messages: ChatUIMessage[] }
 
-type Conversation = {
-  id: string
-  title: string
-  messages: ChatMessage[]
-}
-
-const bubbleVariant = {
-  user: "default",
-  assistant: "secondary",
-  error: "destructive",
-} as const
-
-const suggestions = [
-  { icon: LightbulbIcon, text: "Explain quantum computing in simple terms" },
-  { icon: CodeIcon, text: "Write a TypeScript function to debounce calls" },
-  { icon: PenLineIcon, text: "Draft a polite follow-up email to a client" },
-  { icon: PlaneIcon, text: "Plan a 3-day trip to Da Nang" },
+const SUGGESTIONS = [
+  { icon: LightbulbIcon, text: "Explain quantum computing" },
+  { icon: CodeIcon, text: "Build a pricing card component" },
+  { icon: WrenchIcon, text: "Why are my tests failing?" },
+  { icon: ListChecksIcon, text: "Plan the beta launch" },
+  { icon: WorkflowIcon, text: "Design a support workflow" },
+  { icon: MicIcon, text: "Give me a voice summary" },
 ]
 
 // shortcut: conversations live in memory only and vanish on reload; persist them once there is a backend store.
 export function Chat() {
   const [conversations, setConversations] = useState<Conversation[]>([])
-  const [activeId, setActiveId] = useState<string | null>(null)
-  const [input, setInput] = useState("")
-  const [pendingId, setPendingId] = useState<string | null>(null)
-
+  // A fixed first id: crypto.randomUUID() is not allowed while the page prerenders.
+  const [activeId, setActiveId] = useState("first")
   const active = conversations.find((c) => c.id === activeId)
-  const messages = active?.messages ?? []
-  const pending = pendingId !== null
 
-  function append(conversationId: string, role: ChatMessage["role"], text: string) {
+  function save(id: string, title: string, messages: ChatUIMessage[]) {
     setConversations((list) =>
-      list.map((c) =>
-        c.id === conversationId
-          ? { ...c, messages: [...c.messages, { id: crypto.randomUUID(), role, text }] }
-          : c
-      )
+      list.some((c) => c.id === id)
+        ? list.map((c) => (c.id === id ? { ...c, messages } : c))
+        : [{ id, title, messages }, ...list]
     )
-  }
-
-  async function send(raw: string) {
-    const text = raw.trim()
-    if (!text || pending) return
-
-    // The reply goes to the conversation it was asked in, even if the user switches away.
-    let conversationId = activeId
-    if (!conversationId) {
-      const id = crypto.randomUUID()
-      conversationId = id
-      setConversations((list) => [{ id, title: text.slice(0, 60), messages: [] }, ...list])
-      setActiveId(id)
-    }
-
-    setInput("")
-    setPendingId(conversationId)
-    append(conversationId, "user", text)
-    try {
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text }),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error ?? "Request failed")
-      append(conversationId, "assistant", data.reply)
-    } catch (error) {
-      append(conversationId, "error", error instanceof Error ? error.message : "Request failed")
-    } finally {
-      setPendingId(null)
-    }
-  }
-
-  function onSubmit(event: FormEvent) {
-    event.preventDefault()
-    void send(input)
-  }
-
-  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    // isComposing: don't send mid-IME composition (e.g. Vietnamese Telex).
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault()
-      void send(input)
-    }
   }
 
   function remove(id: string) {
     setConversations((list) => list.filter((c) => c.id !== id))
-    if (id === activeId) setActiveId(null)
+    if (id === activeId) setActiveId(crypto.randomUUID())
   }
 
   return (
@@ -163,142 +118,261 @@ export function Chat() {
         conversations={conversations}
         activeId={activeId}
         onSelect={setActiveId}
-        onNew={() => setActiveId(null)}
+        onNew={() => setActiveId(crypto.randomUUID())}
         onRemove={remove}
       />
-      <SidebarInset className="h-dvh">
-        <header className="flex h-14 shrink-0 items-center gap-2 border-b px-3">
-          <SidebarTrigger />
-          <Separator orientation="vertical" className="mr-1 data-vertical:h-4 data-vertical:self-center" />
-          <h1 className="truncate font-heading text-sm font-medium">
-            {active?.title ?? "New chat"}
-          </h1>
-          <div className="ml-auto">
-            <ThemeToggle />
-          </div>
-        </header>
-
-        <div className="flex min-h-0 flex-1 flex-col">
-          {messages.length === 0 ? (
-            <Welcome onPick={(text) => void send(text)} disabled={pending} />
-          ) : (
-            <MessageScrollerProvider autoScroll key={activeId}>
-              <MessageScroller className="flex-1">
-                <MessageScrollerViewport>
-                  <MessageScrollerContent className="mx-auto w-full max-w-3xl gap-6 px-4 py-6">
-                    {messages.map((message) => (
-                      <MessageScrollerItem
-                        key={message.id}
-                        messageId={message.id}
-                        scrollAnchor={message.role === "user"}
-                      >
-                        <ChatRow role={message.role}>
-                          <Bubble
-                            variant={bubbleVariant[message.role]}
-                            align={message.role === "user" ? "end" : "start"}
-                          >
-                            <BubbleContent className="whitespace-pre-wrap">
-                              {message.text}
-                            </BubbleContent>
-                          </Bubble>
-                        </ChatRow>
-                      </MessageScrollerItem>
-                    ))}
-                    {pendingId === activeId && (
-                      <MessageScrollerItem messageId="pending">
-                        <ChatRow role="assistant">
-                          <div
-                            role="status"
-                            aria-label="Assistant is typing"
-                            className="flex w-full max-w-sm flex-col gap-2 pt-1"
-                          >
-                            <Skeleton className="h-4 w-3/4 bg-secondary" />
-                            <Skeleton className="h-4 w-1/2 bg-secondary" />
-                          </div>
-                        </ChatRow>
-                      </MessageScrollerItem>
-                    )}
-                  </MessageScrollerContent>
-                </MessageScrollerViewport>
-                <MessageScrollerButton />
-              </MessageScroller>
-            </MessageScrollerProvider>
-          )}
-
-          <form onSubmit={onSubmit} className="mx-auto w-full max-w-3xl px-4 pb-4">
-            <InputGroup className="bg-card">
-              <InputGroupTextarea
-                aria-label="Message"
-                placeholder="Ask anything…"
-                className="max-h-48"
-                value={input}
-                onChange={(event) => setInput(event.target.value)}
-                onKeyDown={onKeyDown}
-              />
-              <InputGroupAddon align="block-end">
-                <InputGroupText className="hidden text-xs sm:inline">
-                  Enter to send · Shift+Enter for a new line
-                </InputGroupText>
-                <InputGroupButton
-                  type="submit"
-                  variant="default"
-                  size="icon-sm"
-                  className="ml-auto"
-                  disabled={pending || !input.trim()}
-                  aria-label="Send"
-                >
-                  <ArrowUpIcon />
-                </InputGroupButton>
-              </InputGroupAddon>
-            </InputGroup>
-          </form>
-        </div>
+      <SidebarInset className="h-dvh min-w-0">
+        <ChatPanel
+          key={activeId}
+          id={activeId}
+          title={active?.title}
+          initialMessages={active?.messages ?? []}
+          onSave={(title, messages) => save(activeId, title, messages)}
+        />
       </SidebarInset>
     </SidebarProvider>
   )
 }
 
-function ChatRow({ role, children }: { role: ChatMessage["role"]; children: React.ReactNode }) {
-  const isUser = role === "user"
+function ChatPanel({
+  id,
+  title,
+  initialMessages,
+  onSave,
+}: {
+  id: string
+  title?: string
+  initialMessages: ChatUIMessage[]
+  onSave: (title: string, messages: ChatUIMessage[]) => void
+}) {
+  const [model, setModel] = useState<string>(MODELS[0].id)
+  // Earlier versions of a regenerated answer, keyed by message index, shown with MessageBranch.
+  const [branches, setBranches] = useState<Record<number, ChatUIMessage[]>>({})
+  const [chatTitle, setChatTitle] = useState(title)
+
+  const { messages, sendMessage, status, stop, regenerate, setMessages, addToolApprovalResponse } = useChat<ChatUIMessage>({
+    id,
+    messages: initialMessages,
+    transport: new DefaultChatTransport({ api: "/api/chat" }),
+    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+    onFinish: ({ messages }) => onSave(chatTitle ?? "New chat", messages),
+  })
+
+  const busy = status === "submitted" || status === "streaming"
+  const lastAssistant = messages.findLast((m) => m.role === "assistant")
+  const selectedModel = MODELS.find((m) => m.id === model) ?? MODELS[0]
+
+  function send(text: string, files?: Parameters<typeof sendMessage>[0] extends infer M ? (M extends { files?: infer F } ? F : never) : never) {
+    if (busy) return
+    if (!chatTitle) {
+      const next = text.slice(0, 60) || "Attachment"
+      setChatTitle(next)
+      onSave(next, messages)
+    }
+    void sendMessage({ text, files }, { body: { model } })
+  }
+
+  const actions: PartActions = {
+    send: (text) => send(text),
+    respondToApproval: (approvalId, approved) => void addToolApprovalResponse({ id: approvalId, approved }),
+  }
+
+  function regenerateAt(index: number) {
+    setBranches((b) => ({ ...b, [index]: [...(b[index] ?? []), messages[index]] }))
+    void regenerate({ messageId: messages[index].id, body: { model } })
+  }
+
   return (
-    <Message align={isUser ? "end" : "start"}>
-      <MessageAvatar>
-        <Avatar>
-          <AvatarFallback className={isUser ? "text-xs" : "bg-primary text-primary-foreground"}>
-            {isUser ? "You" : <BotIcon className="size-4" />}
-          </AvatarFallback>
-        </Avatar>
-      </MessageAvatar>
-      <MessageContent>{children}</MessageContent>
-    </Message>
+    <>
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b px-3">
+        <SidebarTrigger />
+        <Separator orientation="vertical" className="mr-1 data-vertical:h-4 data-vertical:self-center" />
+        <h1 className="truncate font-heading text-sm font-medium">{chatTitle ?? "New chat"}</h1>
+        <div className="ml-auto flex items-center gap-1">
+          {lastAssistant?.metadata?.usage && (
+            <Context
+              maxTokens={selectedModel.maxTokens}
+              modelId={(lastAssistant.metadata.model ?? model) as never}
+              usage={lastAssistant.metadata.usage}
+              usedTokens={lastAssistant.metadata.usage.totalTokens ?? 0}
+            >
+              <ContextTrigger size="sm" />
+              <ContextContent>
+                <ContextContentHeader />
+                <ContextContentBody>
+                  <ContextInputUsage />
+                  <ContextOutputUsage />
+                  <ContextReasoningUsage />
+                  <ContextCacheUsage />
+                </ContextContentBody>
+                <ContextContentFooter />
+              </ContextContent>
+            </Context>
+          )}
+          {messages.length > 0 && (
+            <ConversationDownload messages={messages} variant="ghost" size="icon" className="static" aria-label="Download conversation" />
+          )}
+          <ThemeToggle />
+        </div>
+      </header>
+
+      <Conversation className="min-h-0 flex-1">
+        <ConversationContent className="mx-auto w-full max-w-3xl gap-6 px-4 py-6">
+          {messages.length === 0 ? (
+            <ConversationEmptyState className="min-h-[60dvh]">
+              <Persona state={busy ? "thinking" : "idle"} variant="obsidian" className="size-28" />
+              <div className="flex flex-col gap-1">
+                <h2 className="font-heading text-2xl font-semibold">How can I help today?</h2>
+                <p className="text-sm text-muted-foreground">Ask anything, attach files, or try one of these.</p>
+              </div>
+              <Suggestions className="w-full flex-wrap justify-center">
+                {SUGGESTIONS.map(({ icon: Icon, text }) => (
+                  <Suggestion key={text} suggestion={text} onClick={(s) => send(s)} disabled={busy}>
+                    <Icon data-icon="inline-start" className="text-primary" />
+                    {text}
+                  </Suggestion>
+                ))}
+              </Suggestions>
+            </ConversationEmptyState>
+          ) : (
+            messages.map((message, index) => {
+              const isLast = index === messages.length - 1
+              const streaming = isLast && status === "streaming"
+              const versions = [...(branches[index] ?? []), message]
+              const hasTools = message.parts.some((p) => p.type.startsWith("tool-"))
+              const row = (m: ChatUIMessage) => (
+                <MessageRow
+                  key={m.id}
+                  message={m}
+                  streaming={streaming && m === message}
+                  actions={actions}
+                  onCopy={() => void navigator.clipboard.writeText(textOf(m))}
+                  onRegenerate={isLast && !busy ? () => regenerateAt(index) : undefined}
+                  query={textOf(messages[index - 1] ?? m)}
+                />
+              )
+              return (
+                <Fragment key={message.id}>
+                  {versions.length > 1 ? (
+                    <MessageBranch defaultBranch={versions.length - 1}>
+                      <MessageBranchContent>{versions.map(row)}</MessageBranchContent>
+                      <MessageBranchSelector>
+                        <MessageBranchPrevious />
+                        <MessageBranchPage />
+                        <MessageBranchNext />
+                      </MessageBranchSelector>
+                    </MessageBranch>
+                  ) : (
+                    row(message)
+                  )}
+                  {message.role === "assistant" && hasTools && !isLast && !busy && (
+                    <Checkpoint>
+                      <CheckpointIcon />
+                      <CheckpointTrigger tooltip="Drop every message after this point" onClick={() => setMessages(messages.slice(0, index + 1))}>
+                        Restore checkpoint
+                      </CheckpointTrigger>
+                    </Checkpoint>
+                  )}
+                </Fragment>
+              )
+            })
+          )}
+          {status === "submitted" && (
+            <Row role="assistant">
+              <Message from="assistant">
+                <MessageContent>
+                  <Shimmer>Thinking…</Shimmer>
+                </MessageContent>
+              </Message>
+            </Row>
+          )}
+        </ConversationContent>
+        <ConversationScrollButton />
+      </Conversation>
+
+      <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4">
+        <Composer
+          status={status}
+          model={model}
+          onModelChange={setModel}
+          onStop={() => void stop()}
+          onSubmit={(m) => send(m.text, m.files)}
+        />
+      </div>
+    </>
   )
 }
 
-function Welcome({ onPick, disabled }: { onPick: (text: string) => void; disabled: boolean }) {
+function textOf(message: ChatUIMessage) {
+  return message.parts.map((p) => (p.type === "text" ? p.text : "")).join("")
+}
+
+function Row({ role, children }: { role: ChatUIMessage["role"]; children: React.ReactNode }) {
+  const isUser = role === "user"
   return (
-    <Empty className="flex-1">
-      <EmptyHeader>
-        <EmptyMedia variant="icon" className="size-12 bg-primary text-primary-foreground">
-          <BotIcon className="size-6" />
-        </EmptyMedia>
-        <EmptyTitle className="font-heading text-2xl">How can I help today?</EmptyTitle>
-        <EmptyDescription>Ask a question, or start from one of these.</EmptyDescription>
-      </EmptyHeader>
-      <EmptyContent className="grid max-w-xl gap-2 sm:grid-cols-2">
-        {suggestions.map(({ icon: Icon, text }) => (
-          <Button
-            key={text}
-            variant="outline"
-            className="h-auto justify-start py-3 text-left whitespace-normal"
-            disabled={disabled}
-            onClick={() => onPick(text)}
-          >
-            <Icon data-icon="inline-start" className="text-primary" />
-            {text}
-          </Button>
-        ))}
-      </EmptyContent>
-    </Empty>
+    <div className={cn("flex items-start gap-3", isUser && "flex-row-reverse")}>
+      <Avatar className="mt-0.5">
+        <AvatarFallback className={isUser ? "text-xs" : "bg-primary text-primary-foreground"}>
+          {isUser ? "You" : <BotIcon className="size-4" />}
+        </AvatarFallback>
+      </Avatar>
+      {children}
+    </div>
+  )
+}
+
+function MessageRow({
+  message,
+  streaming,
+  actions,
+  onCopy,
+  onRegenerate,
+  query,
+}: {
+  message: ChatUIMessage
+  streaming: boolean
+  actions: PartActions
+  onCopy: () => void
+  onRegenerate?: () => void
+  query: string
+}) {
+  const parts = message.parts.filter((p) => p.type !== "source-url" && p.type !== "step-start")
+  return (
+    <Row role={message.role}>
+      <Message from={message.role} className="min-w-0">
+        <MessageContent className={cn(message.role === "assistant" && "w-full gap-4")}>
+          <MessageSources parts={message.parts} />
+          {parts.map((part, i) => (
+            <MessagePart key={i} part={part} streaming={streaming} actions={actions} />
+          ))}
+        </MessageContent>
+        {message.role === "assistant" && !streaming && (
+          <MessageToolbar>
+            <MessageActions>
+              <MessageAction tooltip="Copy" label="Copy" onClick={onCopy}>
+                <CopyIcon className="size-4" />
+              </MessageAction>
+              {onRegenerate && (
+                <MessageAction tooltip="Regenerate" label="Regenerate" onClick={onRegenerate}>
+                  <RefreshCwIcon className="size-4" />
+                </MessageAction>
+              )}
+              <OpenIn query={query}>
+                <OpenInTrigger />
+                <OpenInContent>
+                  <OpenInChatGPT />
+                  <OpenInClaude />
+                  <OpenInCursor />
+                  <OpenInT3 />
+                  <OpenInScira />
+                  <OpenInv0 />
+                </OpenInContent>
+              </OpenIn>
+            </MessageActions>
+          </MessageToolbar>
+        )}
+      </Message>
+    </Row>
   )
 }
 
@@ -310,7 +384,7 @@ function ChatSidebar({
   onRemove,
 }: {
   conversations: Conversation[]
-  activeId: string | null
+  activeId: string
   onSelect: (id: string) => void
   onNew: () => void
   onRemove: (id: string) => void
@@ -358,11 +432,7 @@ function ChatSidebar({
                       <MessageSquareIcon />
                       <span>{c.title}</span>
                     </SidebarMenuButton>
-                    <SidebarMenuAction
-                      showOnHover
-                      aria-label={`Delete "${c.title}"`}
-                      onClick={() => onRemove(c.id)}
-                    >
+                    <SidebarMenuAction showOnHover aria-label={`Delete "${c.title}"`} onClick={() => onRemove(c.id)}>
                       <Trash2Icon />
                     </SidebarMenuAction>
                   </SidebarMenuItem>
