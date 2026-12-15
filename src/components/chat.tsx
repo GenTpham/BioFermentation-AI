@@ -1,8 +1,7 @@
 "use client"
 
 import { Fragment, useState } from "react"
-import { useChat } from "@ai-sdk/react"
-import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai"
+import { type Chat as AIChat, useChat } from "@ai-sdk/react"
 import {
   AlertCircleIcon,
   BotIcon,
@@ -81,10 +80,11 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar"
+import { createConversationChatStore } from "@/lib/chat-store"
 import type { ChatUIMessage } from "@/lib/chat-types"
 import { cn } from "@/lib/utils"
 
-type Conversation = { id: string; title: string; messages: ChatUIMessage[] }
+type Conversation = { id: string; title: string }
 
 const SUGGESTIONS = [
   { icon: LightbulbIcon, text: "Explain quantum computing" },
@@ -98,19 +98,22 @@ const SUGGESTIONS = [
 // shortcut: conversations live in memory only and vanish on reload; persist them once there is a backend store.
 export function Chat() {
   const [conversations, setConversations] = useState<Conversation[]>([])
+  const [chatStore] = useState(() => createConversationChatStore())
   // A fixed first id: crypto.randomUUID() is not allowed while the page prerenders.
   const [activeId, setActiveId] = useState("first")
   const active = conversations.find((c) => c.id === activeId)
+  const activeChat = chatStore.get(activeId)
 
-  function save(id: string, title: string, messages: ChatUIMessage[]) {
+  function register(id: string, title: string) {
     setConversations((list) =>
       list.some((c) => c.id === id)
-        ? list.map((c) => (c.id === id ? { ...c, messages } : c))
-        : [{ id, title, messages }, ...list]
+        ? list.map((c) => (c.id === id ? { ...c, title } : c))
+        : [{ id, title }, ...list]
     )
   }
 
   function remove(id: string) {
+    chatStore.remove(id)
     setConversations((list) => list.filter((c) => c.id !== id))
     if (id === activeId) setActiveId(crypto.randomUUID())
   }
@@ -127,10 +130,9 @@ export function Chat() {
       <SidebarInset className="h-dvh min-w-0">
         <ChatPanel
           key={activeId}
-          id={activeId}
+          chat={activeChat}
           title={active?.title}
-          initialMessages={active?.messages ?? []}
-          onSave={(title, messages) => save(activeId, title, messages)}
+          onTitleChange={(title) => register(activeId, title)}
         />
       </SidebarInset>
     </SidebarProvider>
@@ -138,15 +140,13 @@ export function Chat() {
 }
 
 function ChatPanel({
-  id,
+  chat,
   title,
-  initialMessages,
-  onSave,
+  onTitleChange,
 }: {
-  id: string
+  chat: AIChat<ChatUIMessage>
   title?: string
-  initialMessages: ChatUIMessage[]
-  onSave: (title: string, messages: ChatUIMessage[]) => void
+  onTitleChange: (title: string) => void
 }) {
   const [model, setModel] = useState<string>(MODELS[0].id)
   // Earlier versions of a regenerated answer, keyed by message index, shown with MessageBranch.
@@ -154,11 +154,7 @@ function ChatPanel({
   const [chatTitle, setChatTitle] = useState(title)
 
   const { messages, sendMessage, status, error, stop, regenerate, setMessages, addToolApprovalResponse } = useChat<ChatUIMessage>({
-    id,
-    messages: initialMessages,
-    transport: new DefaultChatTransport({ api: "/api/chat" }),
-    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
-    onFinish: ({ messages }) => onSave(chatTitle ?? "New chat", messages),
+    chat,
   })
 
   const busy = status === "submitted" || status === "streaming"
@@ -170,7 +166,7 @@ function ChatPanel({
     if (!chatTitle) {
       const next = text.slice(0, 60) || "Attachment"
       setChatTitle(next)
-      onSave(next, messages)
+      onTitleChange(next)
     }
     void sendMessage({ text, files }, { body: { model } })
   }
