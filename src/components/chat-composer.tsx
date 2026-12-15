@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import type { ChatStatus } from "ai"
-import { AudioLinesIcon, CheckIcon, MicIcon } from "lucide-react"
+import { ArrowUpIcon, AudioLinesIcon, CheckIcon, ChevronDownIcon } from "lucide-react"
 
 import {
   Attachment,
@@ -35,6 +35,7 @@ import {
   PromptInputActionMenuContent,
   PromptInputActionMenuTrigger,
   PromptInputBody,
+  PromptInputActionMenuItem,
   PromptInputButton,
   PromptInputFooter,
   PromptInputHeader,
@@ -57,8 +58,15 @@ import {
   VoiceSelectorItem,
   VoiceSelectorList,
   VoiceSelectorName,
-  VoiceSelectorTrigger,
 } from "@/components/ai-elements/voice-selector"
+import { DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
+
+// Matches the AI Elements PromptInput demo: soft filled surface, no border, 18px corners and a light
+// focus halo. Scoped here with `!` so the app-wide 0.25rem radius and the shared InputGroup stay as they are.
+const SURFACE =
+  "[&>[data-slot=input-group]]:rounded-[1.125rem]! [&>[data-slot=input-group]]:border-transparent! [&>[data-slot=input-group]]:bg-input/50! dark:[&>[data-slot=input-group]]:bg-input/80! [&>[data-slot=input-group]]:ring-ring/20!"
+// The vendored SpeechInput is a solid primary circle; the demo's footer buttons are quiet.
+const GHOST = "rounded-full bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground"
 
 export const MODELS = [
   { id: "openai:gpt-5", name: "GPT-5", provider: "openai", maxTokens: 400_000 },
@@ -95,6 +103,7 @@ export function Composer({
 
   return (
     <PromptInput
+      className={SURFACE}
       globalDrop
       multiple
       maxFiles={5}
@@ -104,83 +113,69 @@ export function Composer({
         setText("")
       }}
     >
-      <PromptInputHeader>
+      <PromptInputHeader className="empty:hidden">
         <PendingAttachments />
       </PromptInputHeader>
       <PromptInputBody>
         <PromptInputTextarea
-          placeholder="Ask anything… (Enter to send, Shift+Enter for a new line)"
+          placeholder="What would you like to know?"
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
       </PromptInputBody>
       <PromptInputFooter>
-        <PromptInputTools className="min-w-0 flex-wrap">
+        <PromptInputTools className="min-w-0 gap-1.5">
           <PromptInputActionMenu>
-            <PromptInputActionMenuTrigger aria-label="Add attachments" />
-            <PromptInputActionMenuContent>
+            <PromptInputActionMenuTrigger aria-label="Add attachments" variant="outline" className="rounded-full" />
+            <PromptInputActionMenuContent className="w-auto min-w-56">
               <PromptInputActionAddAttachments />
               <PromptInputActionAddScreenshot />
+              <DropdownMenuSeparator />
+              <PromptInputActionMenuItem onClick={() => setVoiceOpen(true)}>
+                <AudioLinesIcon className="mr-2 size-4" />
+                Reply voice
+                <span className="ml-auto pl-4 text-muted-foreground">{VOICES.find((v) => v.id === voice)?.name}</span>
+              </PromptInputActionMenuItem>
             </PromptInputActionMenuContent>
           </PromptInputActionMenu>
-          <SpeechInput
-            aria-label="Dictate"
-            size="icon-sm"
-            variant="ghost"
-            onTranscriptionChange={(t) => setText((prev) => (prev ? `${prev} ${t}` : t))}
-          />
-          <MicSelector>
-            <MicSelectorTrigger size="sm" variant="ghost" aria-label="Choose microphone" className="hidden sm:inline-flex">
-              <MicIcon className="size-4" />
-            </MicSelectorTrigger>
-            <MicSelectorContent>
-              <MicSelectorInput />
-              <MicSelectorEmpty />
-              <MicSelectorList>
-                {(devices) =>
-                  devices.map((device) => (
-                    <MicSelectorItem key={device.deviceId} value={device.deviceId}>
-                      <MicSelectorLabel device={device} />
-                    </MicSelectorItem>
-                  ))
-                }
-              </MicSelectorList>
-            </MicSelectorContent>
-          </MicSelector>
-          <VoiceSelector open={voiceOpen} onOpenChange={setVoiceOpen} value={voice} onValueChange={(v) => v && setVoice(v)}>
-            <VoiceSelectorTrigger render={<PromptInputButton aria-label="Reply voice" className="hidden sm:inline-flex" />}>
-              <AudioLinesIcon className="size-4" />
-              <span>{VOICES.find((v) => v.id === voice)?.name}</span>
-            </VoiceSelectorTrigger>
-            <VoiceSelectorContent title="Reply voice">
-              <VoiceSelectorInput placeholder="Search voices…" />
-              <VoiceSelectorList>
-                <VoiceSelectorEmpty>No voices found.</VoiceSelectorEmpty>
-                {VOICES.map((v) => (
-                  <VoiceSelectorItem
-                    key={v.id}
-                    value={v.id}
-                    onSelect={() => {
-                      setVoice(v.id)
-                      setVoiceOpen(false)
-                    }}
-                  >
-                    <VoiceSelectorName>{v.name}</VoiceSelectorName>
-                    <VoiceSelectorDescription>{v.description}</VoiceSelectorDescription>
-                    <VoiceSelectorBullet />
-                    <VoiceSelectorAccent value={v.accent} />
-                    <VoiceSelectorBullet />
-                    <VoiceSelectorGender value={v.gender} />
-                    {voice === v.id && <CheckIcon className="ml-auto size-4" />}
-                  </VoiceSelectorItem>
-                ))}
-              </VoiceSelectorList>
-            </VoiceSelectorContent>
-          </VoiceSelector>
+          <div className="flex items-center">
+            <SpeechInput
+              aria-label="Dictate"
+              size="icon-sm"
+              variant="ghost"
+              className={GHOST}
+              onTranscriptionChange={(t) => setText((prev) => (prev ? `${prev} ${t}` : t))}
+            />
+            <MicSelector>
+              <MicSelectorTrigger
+                size="icon-xs"
+                variant="ghost"
+                aria-label="Choose microphone"
+                className="hidden rounded-full text-muted-foreground sm:inline-flex"
+              >
+              </MicSelectorTrigger>
+              <MicSelectorContent className="w-64!">
+                <MicSelectorInput />
+                <MicSelectorEmpty />
+                <MicSelectorList>
+                  {(devices) =>
+                    devices.map((device) => (
+                      <MicSelectorItem key={device.deviceId} value={device.deviceId}>
+                        <MicSelectorLabel device={device} />
+                      </MicSelectorItem>
+                    ))
+                  }
+                </MicSelectorList>
+              </MicSelectorContent>
+            </MicSelector>
+          </div>
           <ModelSelector open={modelOpen} onOpenChange={setModelOpen}>
-            <ModelSelectorTrigger render={<PromptInputButton aria-label="Choose model" />}>
+            <ModelSelectorTrigger
+              render={<PromptInputButton aria-label="Choose model" className="min-w-0 rounded-full text-muted-foreground" />}
+            >
               <ModelSelectorLogo provider={selected.provider} />
-              <ModelSelectorName>{selected.name}</ModelSelectorName>
+              <ModelSelectorName className="truncate">{selected.name}</ModelSelectorName>
+              <ChevronDownIcon className="size-3.5 opacity-60" />
             </ModelSelectorTrigger>
             <ModelSelectorContent title="Choose a model">
               <ModelSelectorInput placeholder="Search models…" />
@@ -206,8 +201,41 @@ export function Composer({
             </ModelSelectorContent>
           </ModelSelector>
         </PromptInputTools>
-        <PromptInputSubmit status={status} onStop={onStop} disabled={!busy && !text.trim()} aria-label={busy ? "Stop" : "Send"} />
+        <PromptInputSubmit
+          status={status}
+          onStop={onStop}
+          disabled={!busy && !text.trim()}
+          className="rounded-full disabled:bg-foreground/10 disabled:text-muted-foreground disabled:opacity-100"
+        >
+          {status === "ready" || status === "error" ? <ArrowUpIcon className="size-4" /> : undefined}
+        </PromptInputSubmit>
       </PromptInputFooter>
+      <VoiceSelector open={voiceOpen} onOpenChange={setVoiceOpen} value={voice} onValueChange={(v) => v && setVoice(v)}>
+        <VoiceSelectorContent title="Reply voice">
+          <VoiceSelectorInput placeholder="Search voices…" />
+          <VoiceSelectorList>
+            <VoiceSelectorEmpty>No voices found.</VoiceSelectorEmpty>
+            {VOICES.map((v) => (
+              <VoiceSelectorItem
+                key={v.id}
+                value={v.id}
+                onSelect={() => {
+                  setVoice(v.id)
+                  setVoiceOpen(false)
+                }}
+              >
+                <VoiceSelectorName>{v.name}</VoiceSelectorName>
+                <VoiceSelectorDescription>{v.description}</VoiceSelectorDescription>
+                <VoiceSelectorBullet />
+                <VoiceSelectorAccent value={v.accent} />
+                <VoiceSelectorBullet />
+                <VoiceSelectorGender value={v.gender} />
+                {voice === v.id && <CheckIcon className="ml-auto size-4" />}
+              </VoiceSelectorItem>
+            ))}
+          </VoiceSelectorList>
+        </VoiceSelectorContent>
+      </VoiceSelector>
     </PromptInput>
   )
 }
