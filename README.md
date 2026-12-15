@@ -1,3 +1,15 @@
+# ui-chatbot
+
+A chatbot UI built with Next.js, Tailwind CSS, shadcn/ui and AI Elements. Replies are streamed from a scripted mock agent, so no API key is needed.
+
+```bash
+npm install     # install dependencies
+npm run dev     # start the dev server at http://localhost:3000
+npm run build   # production build
+npm run lint    # ESLint
+npm test        # Vitest
+```
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started
