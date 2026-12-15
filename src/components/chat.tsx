@@ -4,6 +4,7 @@ import { Fragment, useState } from "react"
 import { useChat } from "@ai-sdk/react"
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai"
 import {
+  AlertCircleIcon,
   BotIcon,
   CodeIcon,
   CopyIcon,
@@ -59,6 +60,7 @@ import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion"
 import { MessagePart, MessageSources, type PartActions } from "@/components/chat-parts"
 import { Composer, MODELS } from "@/components/chat-composer"
 import { ThemeToggle } from "@/components/theme-toggle"
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
@@ -151,7 +153,7 @@ function ChatPanel({
   const [branches, setBranches] = useState<Record<number, ChatUIMessage[]>>({})
   const [chatTitle, setChatTitle] = useState(title)
 
-  const { messages, sendMessage, status, stop, regenerate, setMessages, addToolApprovalResponse } = useChat<ChatUIMessage>({
+  const { messages, sendMessage, status, error, stop, regenerate, setMessages, addToolApprovalResponse } = useChat<ChatUIMessage>({
     id,
     messages: initialMessages,
     transport: new DefaultChatTransport({ api: "/api/chat" }),
@@ -288,6 +290,9 @@ function ChatPanel({
               </Message>
             </Row>
           )}
+          {error && !busy && (
+            <ChatErrorAlert error={error} onRetry={() => void regenerate({ body: { model } })} />
+          )}
         </ConversationContent>
         <ConversationScrollButton />
       </Conversation>
@@ -302,6 +307,37 @@ function ChatPanel({
         />
       </div>
     </>
+  )
+}
+
+export function formatChatError(error: Error): string {
+  const raw = error.message?.trim()
+  if (!raw) return "Unable to get a response. Please try again."
+  if (raw.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(raw) as { error?: unknown; message?: unknown }
+      if (typeof parsed.error === "string" && parsed.error.trim()) return parsed.error.trim()
+      if (typeof parsed.message === "string" && parsed.message.trim()) return parsed.message.trim()
+    } catch {
+      // fall through to raw message
+    }
+  }
+  return raw
+}
+
+export function ChatErrorAlert({ error, onRetry }: { error: Error; onRetry: () => void }) {
+  return (
+    <Alert variant="destructive" className="pr-24">
+      <AlertCircleIcon />
+      <AlertTitle>Something went wrong</AlertTitle>
+      <AlertDescription>{formatChatError(error)}</AlertDescription>
+      <AlertAction>
+        <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+          <RefreshCwIcon className="size-3.5" />
+          Retry
+        </Button>
+      </AlertAction>
+    </Alert>
   )
 }
 
