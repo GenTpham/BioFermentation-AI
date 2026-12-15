@@ -54,6 +54,7 @@ import {
 import { OpenIn, OpenInChatGPT, OpenInClaude, OpenInContent, OpenInCursor, OpenInScira, OpenInT3, OpenInTrigger, OpenInv0 } from "@/components/ai-elements/open-in-chat"
 import { Persona } from "@/components/ai-elements/persona"
 import { Shimmer } from "@/components/ai-elements/shimmer"
+import { StarSpinner } from "@/components/star-spinner"
 import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion"
 import { MessagePart, MessageSources, type PartActions } from "@/components/chat-parts"
 import { Composer, MODELS } from "@/components/chat-composer"
@@ -277,10 +278,11 @@ function ChatPanel({
               )
             })
           )}
-          {status === "submitted" && (
+          {busy && (
             <Row role="assistant">
               <Message from="assistant">
-                <MessageContent>
+                <MessageContent className="flex-row items-center gap-2">
+                  <StarSpinner />
                   <Shimmer>Thinking…</Shimmer>
                 </MessageContent>
               </Message>
@@ -311,11 +313,11 @@ function Row({ role, children }: { role: ChatUIMessage["role"]; children: React.
   const isUser = role === "user"
   return (
     <div className={cn("flex items-start gap-3", isUser && "flex-row-reverse")}>
-      <Avatar className="mt-0.5">
-        <AvatarFallback className={isUser ? "text-xs" : "bg-primary text-primary-foreground"}>
-          {isUser ? "You" : <BotIcon className="size-4" />}
-        </AvatarFallback>
-      </Avatar>
+      {isUser && (
+        <Avatar className="mt-0.5">
+          <AvatarFallback className="text-xs">You</AvatarFallback>
+        </Avatar>
+      )}
       {children}
     </div>
   )
