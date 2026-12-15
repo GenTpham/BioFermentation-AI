@@ -3,6 +3,7 @@
 import { useState } from "react"
 import type { ChatStatus } from "ai"
 import { ArrowUpIcon, AudioLinesIcon, CheckIcon, ChevronDownIcon } from "lucide-react"
+import dynamic from "next/dynamic"
 
 import {
   Attachment,
@@ -60,6 +61,11 @@ import {
   VoiceSelectorName,
 } from "@/components/ai-elements/voice-selector"
 import { DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
+
+const DynamicPersona = dynamic(
+  () => import("@/components/ai-elements/persona").then((m) => m.Persona),
+  { ssr: false }
+)
 
 // Matches the AI Elements PromptInput demo: soft filled surface, no border, 18px corners and a light
 // focus halo. Scoped here with `!` so the app-wide 0.25rem radius and the shared InputGroup stay as they are.
@@ -212,6 +218,11 @@ export function Composer({
       </PromptInputFooter>
       <VoiceSelector open={voiceOpen} onOpenChange={setVoiceOpen} value={voice} onValueChange={(v) => v && setVoice(v)}>
         <VoiceSelectorContent title="Reply voice">
+          {voiceOpen && (
+            <div className="flex items-center justify-center border-b py-3">
+              <DynamicPersona state="speaking" variant="obsidian" className="size-16" />
+            </div>
+          )}
           <VoiceSelectorInput placeholder="Search voices…" />
           <VoiceSelectorList>
             <VoiceSelectorEmpty>No voices found.</VoiceSelectorEmpty>

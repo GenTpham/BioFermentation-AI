@@ -41,7 +41,6 @@ import {
   MessageToolbar,
 } from "@/components/ai-elements/message"
 import { OpenIn, OpenInChatGPT, OpenInClaude, OpenInContent, OpenInCursor, OpenInScira, OpenInT3, OpenInTrigger, OpenInv0 } from "@/components/ai-elements/open-in-chat"
-import { Persona } from "@/components/ai-elements/persona"
 import { Shimmer } from "@/components/ai-elements/shimmer"
 import { ThinkingSpinner } from "@/components/thinking-spinner"
 import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion"
@@ -200,7 +199,12 @@ function ChatPanel({
         <ConversationContent className="mx-auto w-full max-w-3xl gap-6 px-4 py-6">
           {messages.length === 0 ? (
             <ConversationEmptyState className="min-h-[60dvh]">
-              <Persona state={busy ? "thinking" : "idle"} variant="obsidian" className="size-28" />
+              <div
+                aria-hidden="true"
+                className="flex size-16 items-center justify-center rounded-full border bg-card text-primary shadow-sm"
+              >
+                <BotIcon className="size-8" />
+              </div>
               <div className="flex flex-col gap-1">
                 <h2 className="font-heading text-2xl font-semibold">How can I help today?</h2>
                 <p className="text-sm text-muted-foreground">Ask anything, attach files, or try one of these.</p>
