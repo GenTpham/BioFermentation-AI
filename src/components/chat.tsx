@@ -2,6 +2,7 @@
 
 import { Fragment, useState } from "react"
 import { type Chat as AIChat, useChat } from "@ai-sdk/react"
+import dynamic from "next/dynamic"
 import {
   AlertCircleIcon,
   BotIcon,
@@ -19,18 +20,6 @@ import {
 } from "lucide-react"
 
 import { Checkpoint, CheckpointIcon, CheckpointTrigger } from "@/components/ai-elements/checkpoint"
-import {
-  Context,
-  ContextCacheUsage,
-  ContextContent,
-  ContextContentBody,
-  ContextContentFooter,
-  ContextContentHeader,
-  ContextInputUsage,
-  ContextOutputUsage,
-  ContextReasoningUsage,
-  ContextTrigger,
-} from "@/components/ai-elements/context"
 import {
   Conversation,
   ConversationContent,
@@ -83,6 +72,11 @@ import {
 import { createConversationChatStore } from "@/lib/chat-store"
 import type { ChatUIMessage } from "@/lib/chat-types"
 import { cn } from "@/lib/utils"
+
+const ChatContextUsage = dynamic(
+  () => import("@/components/chat-context-usage").then((m) => m.ChatContextUsage),
+  { ssr: false }
+)
 
 type Conversation = { id: string; title: string }
 
@@ -189,24 +183,11 @@ function ChatPanel({
         <h1 className="truncate font-heading text-sm font-medium">{chatTitle ?? "New chat"}</h1>
         <div className="ml-auto flex items-center gap-1">
           {lastAssistant?.metadata?.usage && (
-            <Context
+            <ChatContextUsage
               maxTokens={selectedModel.maxTokens}
-              modelId={(lastAssistant.metadata.model ?? model) as never}
+              modelId={lastAssistant.metadata.model ?? model}
               usage={lastAssistant.metadata.usage}
-              usedTokens={lastAssistant.metadata.usage.totalTokens ?? 0}
-            >
-              <ContextTrigger size="sm" />
-              <ContextContent>
-                <ContextContentHeader />
-                <ContextContentBody>
-                  <ContextInputUsage />
-                  <ContextOutputUsage />
-                  <ContextReasoningUsage />
-                  <ContextCacheUsage />
-                </ContextContentBody>
-                <ContextContentFooter />
-              </ContextContent>
-            </Context>
+            />
           )}
           {messages.length > 0 && (
             <ConversationDownload messages={messages} variant="ghost" size="icon" className="static" aria-label="Download conversation" />
