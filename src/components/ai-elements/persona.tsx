@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/utils";
 import type { RiveParameters } from "@rive-app/react-webgl2";
+import { AudioLinesIcon } from "lucide-react";
 import {
   useRive,
   useStateMachineInput,
@@ -226,16 +227,18 @@ export const Persona: FC<PersonaProps> = memo(
       };
     }, [onLoad, onLoadError, onPause, onPlay, onReady, onStop]);
 
+    const [loadFailed, setLoadFailed] = useState(false);
+
     const stableCallbacks = useMemo(
       () => ({
-        onLoad: ((loadedRive) =>
-          callbacksRef.current.onLoad?.(
-            loadedRive
-          )) as RiveParameters["onLoad"],
-        onLoadError: ((err) =>
-          callbacksRef.current.onLoadError?.(
-            err
-          )) as RiveParameters["onLoadError"],
+        onLoad: ((loadedRive) => {
+          setLoadFailed(false);
+          callbacksRef.current.onLoad?.(loadedRive);
+        }) as RiveParameters["onLoad"],
+        onLoadError: ((err) => {
+          setLoadFailed(true);
+          callbacksRef.current.onLoadError?.(err);
+        }) as RiveParameters["onLoadError"],
         onPause: ((event) =>
           callbacksRef.current.onPause?.(event)) as RiveParameters["onPause"],
         onPlay: ((event) =>
@@ -294,6 +297,20 @@ export const Persona: FC<PersonaProps> = memo(
     }, [state, listeningInput, thinkingInput, speakingInput, asleepInput]);
 
     const Component = source.hasModel ? PersonaWithModel : PersonaWithoutModel;
+
+    if (loadFailed) {
+      return (
+        <div
+          aria-hidden="true"
+          className={cn(
+            "flex size-16 shrink-0 items-center justify-center rounded-full border bg-muted text-muted-foreground",
+            className
+          )}
+        >
+          <AudioLinesIcon className="size-6" />
+        </div>
+      );
+    }
 
     return (
       <Component rive={rive} source={source}>

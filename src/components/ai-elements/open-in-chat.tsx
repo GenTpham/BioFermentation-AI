@@ -238,16 +238,18 @@ export const OpenInSeparator = (props: OpenInSeparatorProps) => (
 
 export type OpenInTriggerProps = ComponentProps<typeof DropdownMenuTrigger>;
 
-export const OpenInTrigger = ({ children, ...props }: OpenInTriggerProps) => (
-  <DropdownMenuTrigger {...props}>
-    {children ?? (
-      <Button type="button" variant="outline">
-        Open in chat
-        <ChevronDownIcon className="size-4" />
-      </Button>
-    )}
-  </DropdownMenuTrigger>
-);
+export const OpenInTrigger = ({ children, ...props }: OpenInTriggerProps) =>
+  children ? (
+    <DropdownMenuTrigger {...props}>{children}</DropdownMenuTrigger>
+  ) : (
+    <DropdownMenuTrigger
+      render={<Button type="button" variant="outline" />}
+      {...props}
+    >
+      Open in chat
+      <ChevronDownIcon className="size-4" />
+    </DropdownMenuTrigger>
+  );
 
 export type OpenInChatGPTProps = ComponentProps<typeof DropdownMenuItem>;
 

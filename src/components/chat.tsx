@@ -1,9 +1,10 @@
 "use client"
 
 import { Fragment, useState } from "react"
-import { useChat } from "@ai-sdk/react"
-import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai"
+import { type Chat as AIChat, useChat } from "@ai-sdk/react"
+import dynamic from "next/dynamic"
 import {
+  AlertCircleIcon,
   BotIcon,
   CodeIcon,
   CopyIcon,
@@ -19,18 +20,6 @@ import {
 } from "lucide-react"
 
 import { Checkpoint, CheckpointIcon, CheckpointTrigger } from "@/components/ai-elements/checkpoint"
-import {
-  Context,
-  ContextCacheUsage,
-  ContextContent,
-  ContextContentBody,
-  ContextContentFooter,
-  ContextContentHeader,
-  ContextInputUsage,
-  ContextOutputUsage,
-  ContextReasoningUsage,
-  ContextTrigger,
-} from "@/components/ai-elements/context"
 import {
   Conversation,
   ConversationContent,
@@ -52,13 +41,13 @@ import {
   MessageToolbar,
 } from "@/components/ai-elements/message"
 import { OpenIn, OpenInChatGPT, OpenInClaude, OpenInContent, OpenInCursor, OpenInScira, OpenInT3, OpenInTrigger, OpenInv0 } from "@/components/ai-elements/open-in-chat"
-import { Persona } from "@/components/ai-elements/persona"
 import { Shimmer } from "@/components/ai-elements/shimmer"
 import { ThinkingSpinner } from "@/components/thinking-spinner"
 import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion"
 import { MessagePart, MessageSources, type PartActions } from "@/components/chat-parts"
 import { Composer, MODELS } from "@/components/chat-composer"
 import { ThemeToggle } from "@/components/theme-toggle"
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
@@ -79,10 +68,16 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar"
+import { createConversationChatStore } from "@/lib/chat-store"
 import type { ChatUIMessage } from "@/lib/chat-types"
 import { cn } from "@/lib/utils"
 
-type Conversation = { id: string; title: string; messages: ChatUIMessage[] }
+const ChatContextUsage = dynamic(
+  () => import("@/components/chat-context-usage").then((m) => m.ChatContextUsage),
+  { ssr: false }
+)
+
+type Conversation = { id: string; title: string }
 
 const SUGGESTIONS = [
   { icon: LightbulbIcon, text: "Explain quantum computing" },
@@ -96,19 +91,22 @@ const SUGGESTIONS = [
 // shortcut: conversations live in memory only and vanish on reload; persist them once there is a backend store.
 export function Chat() {
   const [conversations, setConversations] = useState<Conversation[]>([])
+  const [chatStore] = useState(() => createConversationChatStore())
   // A fixed first id: crypto.randomUUID() is not allowed while the page prerenders.
   const [activeId, setActiveId] = useState("first")
   const active = conversations.find((c) => c.id === activeId)
+  const activeChat = chatStore.get(activeId)
 
-  function save(id: string, title: string, messages: ChatUIMessage[]) {
+  function register(id: string, title: string) {
     setConversations((list) =>
       list.some((c) => c.id === id)
-        ? list.map((c) => (c.id === id ? { ...c, messages } : c))
-        : [{ id, title, messages }, ...list]
+        ? list.map((c) => (c.id === id ? { ...c, title } : c))
+        : [{ id, title }, ...list]
     )
   }
 
   function remove(id: string) {
+    chatStore.remove(id)
     setConversations((list) => list.filter((c) => c.id !== id))
     if (id === activeId) setActiveId(crypto.randomUUID())
   }
@@ -125,10 +123,9 @@ export function Chat() {
       <SidebarInset className="h-dvh min-w-0">
         <ChatPanel
           key={activeId}
-          id={activeId}
+          chat={activeChat}
           title={active?.title}
-          initialMessages={active?.messages ?? []}
-          onSave={(title, messages) => save(activeId, title, messages)}
+          onTitleChange={(title) => register(activeId, title)}
         />
       </SidebarInset>
     </SidebarProvider>
@@ -136,27 +133,21 @@ export function Chat() {
 }
 
 function ChatPanel({
-  id,
+  chat,
   title,
-  initialMessages,
-  onSave,
+  onTitleChange,
 }: {
-  id: string
+  chat: AIChat<ChatUIMessage>
   title?: string
-  initialMessages: ChatUIMessage[]
-  onSave: (title: string, messages: ChatUIMessage[]) => void
+  onTitleChange: (title: string) => void
 }) {
   const [model, setModel] = useState<string>(MODELS[0].id)
   // Earlier versions of a regenerated answer, keyed by message index, shown with MessageBranch.
   const [branches, setBranches] = useState<Record<number, ChatUIMessage[]>>({})
   const [chatTitle, setChatTitle] = useState(title)
 
-  const { messages, sendMessage, status, stop, regenerate, setMessages, addToolApprovalResponse } = useChat<ChatUIMessage>({
-    id,
-    messages: initialMessages,
-    transport: new DefaultChatTransport({ api: "/api/chat" }),
-    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
-    onFinish: ({ messages }) => onSave(chatTitle ?? "New chat", messages),
+  const { messages, sendMessage, status, error, stop, regenerate, setMessages, addToolApprovalResponse } = useChat<ChatUIMessage>({
+    chat,
   })
 
   const busy = status === "submitted" || status === "streaming"
@@ -168,7 +159,7 @@ function ChatPanel({
     if (!chatTitle) {
       const next = text.slice(0, 60) || "Attachment"
       setChatTitle(next)
-      onSave(next, messages)
+      onTitleChange(next)
     }
     void sendMessage({ text, files }, { body: { model } })
   }
@@ -191,24 +182,11 @@ function ChatPanel({
         <h1 className="truncate font-heading text-sm font-medium">{chatTitle ?? "New chat"}</h1>
         <div className="ml-auto flex items-center gap-1">
           {lastAssistant?.metadata?.usage && (
-            <Context
+            <ChatContextUsage
               maxTokens={selectedModel.maxTokens}
-              modelId={(lastAssistant.metadata.model ?? model) as never}
+              modelId={lastAssistant.metadata.model ?? model}
               usage={lastAssistant.metadata.usage}
-              usedTokens={lastAssistant.metadata.usage.totalTokens ?? 0}
-            >
-              <ContextTrigger size="sm" />
-              <ContextContent>
-                <ContextContentHeader />
-                <ContextContentBody>
-                  <ContextInputUsage />
-                  <ContextOutputUsage />
-                  <ContextReasoningUsage />
-                  <ContextCacheUsage />
-                </ContextContentBody>
-                <ContextContentFooter />
-              </ContextContent>
-            </Context>
+            />
           )}
           {messages.length > 0 && (
             <ConversationDownload messages={messages} variant="ghost" size="icon" className="static" aria-label="Download conversation" />
@@ -221,7 +199,12 @@ function ChatPanel({
         <ConversationContent className="mx-auto w-full max-w-3xl gap-6 px-4 py-6">
           {messages.length === 0 ? (
             <ConversationEmptyState className="min-h-[60dvh]">
-              <Persona state={busy ? "thinking" : "idle"} variant="obsidian" className="size-28" />
+              <div
+                aria-hidden="true"
+                className="flex size-16 items-center justify-center rounded-full border bg-card text-primary shadow-sm"
+              >
+                <BotIcon className="size-8" />
+              </div>
               <div className="flex flex-col gap-1">
                 <h2 className="font-heading text-2xl font-semibold">How can I help today?</h2>
                 <p className="text-sm text-muted-foreground">Ask anything, attach files, or try one of these.</p>
@@ -288,6 +271,9 @@ function ChatPanel({
               </Message>
             </Row>
           )}
+          {error && !busy && (
+            <ChatErrorAlert error={error} onRetry={() => void regenerate({ body: { model } })} />
+          )}
         </ConversationContent>
         <ConversationScrollButton />
       </Conversation>
@@ -302,6 +288,37 @@ function ChatPanel({
         />
       </div>
     </>
+  )
+}
+
+export function formatChatError(error: Error): string {
+  const raw = error.message?.trim()
+  if (!raw) return "Unable to get a response. Please try again."
+  if (raw.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(raw) as { error?: unknown; message?: unknown }
+      if (typeof parsed.error === "string" && parsed.error.trim()) return parsed.error.trim()
+      if (typeof parsed.message === "string" && parsed.message.trim()) return parsed.message.trim()
+    } catch {
+      // fall through to raw message
+    }
+  }
+  return raw
+}
+
+export function ChatErrorAlert({ error, onRetry }: { error: Error; onRetry: () => void }) {
+  return (
+    <Alert variant="destructive" className="pr-24">
+      <AlertCircleIcon />
+      <AlertTitle>Something went wrong</AlertTitle>
+      <AlertDescription>{formatChatError(error)}</AlertDescription>
+      <AlertAction>
+        <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+          <RefreshCwIcon className="size-3.5" />
+          Retry
+        </Button>
+      </AlertAction>
+    </Alert>
   )
 }
 
