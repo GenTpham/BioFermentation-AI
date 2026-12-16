@@ -1,6 +1,6 @@
-# ui-chatbot
+# BioFermentation AI
 
-A chatbot UI built with Next.js, Tailwind CSS, shadcn/ui and AI Elements. Replies are streamed from a scripted mock agent, so no API key is needed.
+AI-assisted software platform for biological fermentation research, analysis, forecasting, and process optimization (Next.js, Tailwind CSS, shadcn/ui, AI Elements). Currently evolving from the initial UI chatbot shell (scripted mock agent).
 
 ```bash
 npm install     # install dependencies
